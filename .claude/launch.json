@@ -1,0 +1,16 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "frontend",
+      "runtimeExecutable": "wsl",
+      "runtimeArgs": [
+        "-e",
+        "bash",
+        "-lc",
+        "export NVM_DIR=$HOME/.nvm; . $NVM_DIR/nvm.sh; cd ~/score-tracker/frontend && exec npm run dev -- --host"
+      ],
+      "port": 5173
+    }
+  ]
+}

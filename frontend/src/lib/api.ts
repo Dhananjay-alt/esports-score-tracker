@@ -1,0 +1,98 @@
+import type {
+  Match,
+  MatchCreate,
+  MatchDetail,
+  MatchUpload,
+  Roster,
+  ScoringScheme,
+  ScoringSchemeCreate,
+  Team,
+  TeamCreate,
+  TournamentCreate,
+  TournamentDetail,
+} from './types'
+
+// In dev, vite proxies /api -> http://localhost:8000 (see vite.config.ts).
+const BASE = import.meta.env.VITE_API_BASE ?? '/api'
+
+export class ApiError extends Error {
+  status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${BASE}${path}`, {
+    ...init,
+    headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
+  })
+  if (!res.ok) {
+    let detail = `HTTP ${res.status}`
+    try {
+      const body = await res.json()
+      if (body?.detail) detail = typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail)
+    } catch {
+      /* non-JSON error body */
+    }
+    throw new ApiError(res.status, detail)
+  }
+  if (res.status === 204) return undefined as T
+  return res.json() as Promise<T>
+}
+
+export const api = {
+  health: () => request<{ status: string }>('/health'),
+
+  listScoringSchemes: () => request<ScoringScheme[]>('/scoring-schemes'),
+  createScoringScheme: (payload: ScoringSchemeCreate) =>
+    request<ScoringScheme>('/scoring-schemes', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  getTournament: (id: number) => request<TournamentDetail>(`/tournaments/${id}`),
+  createTournament: (payload: TournamentCreate) =>
+    request<TournamentDetail>('/tournaments', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  getRoster: (tournamentId: number) => request<Roster>(`/tournaments/${tournamentId}/roster`),
+  addTeam: (tournamentId: number, payload: TeamCreate) =>
+    request<Team>(`/tournaments/${tournamentId}/teams`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  listMatches: (tournamentId: number) =>
+    request<Match[]>(`/tournaments/${tournamentId}/matches`),
+  createMatch: (tournamentId: number, payload: MatchCreate) =>
+    request<Match>(`/tournaments/${tournamentId}/matches`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getMatch: (matchId: number) => request<MatchDetail>(`/matches/${matchId}`),
+
+  // Multipart upload — must NOT set Content-Type (browser sets the boundary).
+  uploadScreenshot: async (matchId: number, file: File): Promise<MatchUpload> => {
+    const form = new FormData()
+    form.append('file', file)
+    const res = await fetch(`${BASE}/matches/${matchId}/uploads`, {
+      method: 'POST',
+      body: form,
+    })
+    if (!res.ok) {
+      let detail = `HTTP ${res.status}`
+      try {
+        const body = await res.json()
+        if (body?.detail) detail = typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail)
+      } catch {
+        /* ignore */
+      }
+      throw new ApiError(res.status, detail)
+    }
+    return res.json() as Promise<MatchUpload>
+  },
+}

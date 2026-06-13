@@ -1,0 +1,122 @@
+"""Pydantic v2 request/response schemas."""
+
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+# --- Scoring schemes ---
+
+
+class ScoringSchemeCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    game: str = Field(min_length=1, max_length=60)
+    # placement rank (as string key) -> points
+    placement_points: dict[str, int]
+    points_per_finish: int = Field(ge=0)
+    tiebreakers: list[str]
+
+
+class ScoringSchemeOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    game: str
+    placement_points: dict[str, int]
+    points_per_finish: int
+    tiebreakers: list[str]
+    created_at: datetime
+
+
+# --- Tournaments ---
+
+
+class TournamentCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=160)
+    game: str = Field(min_length=1, max_length=60)
+    scoring_scheme_id: int
+
+
+class TournamentOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    game: str
+    owner_id: str | None
+    scoring_scheme_id: int
+    created_at: datetime
+
+
+class TournamentDetailOut(TournamentOut):
+    scoring_scheme: ScoringSchemeOut
+
+
+# --- Roster (teams + players) ---
+
+
+class PlayerCreate(BaseModel):
+    ign: str = Field(min_length=1, max_length=120)
+
+
+class PlayerOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    ign: str
+    ign_normalized: str
+
+
+class TeamCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=160)
+    tag: str | None = Field(default=None, max_length=40)
+    players: list[PlayerCreate] = Field(default_factory=list)
+
+
+class TeamOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    tag: str | None
+    players: list[PlayerOut]
+
+
+class RosterOut(BaseModel):
+    tournament_id: int
+    teams: list[TeamOut]
+
+
+# --- Matches + uploads ---
+
+
+class MatchCreate(BaseModel):
+    match_number: int = Field(ge=1)
+    map: str | None = Field(default=None, max_length=60)
+
+
+class MatchUploadOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    match_id: int
+    image_hash: str
+    storage_path: str
+    created_at: datetime
+    url: str | None = None  # resolved per storage backend, not a DB column
+
+
+class MatchOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    tournament_id: int
+    match_number: int
+    map: str | None
+    status: str
+    created_at: datetime
+
+
+class MatchDetailOut(MatchOut):
+    uploads: list[MatchUploadOut]
