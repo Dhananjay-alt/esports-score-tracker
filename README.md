@@ -31,6 +31,7 @@ score-tracker/
 │   │   ├── models.py       all 8 ORM tables
 │   │   ├── schemas.py      Pydantic request/response models
 │   │   ├── normalization.py IGN normalization (Unicode-aware)
+│   │   ├── extraction.py   Groq vision: prompt, parse, validate, retry
 │   │   ├── seed.py         default BGMI scoring scheme
 │   │   ├── storage/        pluggable backends: local, supabase
 │   │   └── routers/        scoring_schemes, tournaments, matches
@@ -139,7 +140,7 @@ docker compose up --build
 - [x] **Phase 1** — data model + Alembic migrations + seed scoring scheme
 - [x] **Phase 2** — roster CRUD + roster editor UI
 - [x] **Phase 3** — image upload + storage (local/Supabase) + hashing/dedupe
-- [ ] Phase 4 — Gemini extraction (prompt, parser, validation, retry)
+- [x] **Phase 4** — Groq vision extraction (prompt, parser, validation, retry)
 - [ ] Phase 5 — normalization + set-based squad→team matching + merge
 - [ ] Phase 6 — scoring + draft results + `/review`
 - [ ] Phase 7 — review grid UI + confirm

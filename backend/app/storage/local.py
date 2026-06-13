@@ -23,3 +23,6 @@ class LocalStorage:
 
     def url_for(self, key: str) -> str:
         return f"{self.url_prefix}/{key}"
+
+    def read(self, key: str) -> bytes:
+        return (self.root / key).read_bytes()

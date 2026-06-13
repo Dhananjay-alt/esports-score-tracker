@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '../lib/api'
 
 interface UploadFeedback {
@@ -25,6 +25,10 @@ export default function MatchPage() {
   const [feedback, setFeedback] = useState<UploadFeedback[]>([])
   const [busy, setBusy] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
+
+  const extract = useMutation({
+    mutationFn: () => api.extractMatch(mid),
+  })
 
   async function handleFiles(files: FileList | null) {
     if (!files || files.length === 0) return
@@ -152,12 +156,51 @@ export default function MatchPage() {
         )}
 
         <div className="row" style={{ marginTop: 16 }}>
-          <button className="primary" disabled title="Coming in Phase 4">
-            Extract with AI
+          <button
+            className="primary"
+            disabled={uploads.length === 0 || extract.isPending}
+            onClick={() => extract.mutate()}
+          >
+            {extract.isPending ? 'Extracting…' : 'Extract with AI'}
           </button>
-          <span className="hint">Extraction (Gemini/Groq) lands in Phase 4.</span>
+          <span className="hint">
+            Reads each screenshot with Groq vision. Editable review grid comes in Phase 7.
+          </span>
         </div>
+        {extract.isError && <p className="error">{(extract.error as Error).message}</p>}
       </section>
+
+      {extract.data && (
+        <section className="card">
+          <h2>Extracted squads (raw)</h2>
+          <p className="hint" style={{ marginTop: 0 }}>
+            AI output before matching/scoring. Nothing is saved to standings yet.
+          </p>
+          {extract.data.results.map((res) => (
+            <div key={res.upload_id} className="extract-block">
+              <div className="muted" style={{ fontSize: 12, marginBottom: 8 }}>
+                upload #{res.upload_id} · {res.image_hash.slice(0, 10)}…
+              </div>
+              {res.error && <p className="error">{res.error}</p>}
+              {res.squads?.map((sq, i) => (
+                <div key={i} className="squad">
+                  <div className="squad-place">#{sq.placement}</div>
+                  <ul className="squad-players">
+                    {sq.players.map((p, j) => (
+                      <li key={j}>
+                        <span className="ign">{p.ign}</span>
+                        <span className="norm">
+                          {p.finishes === null ? '— finishes' : `${p.finishes} finishes`}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          ))}
+        </section>
+      )}
     </div>
   )
 }

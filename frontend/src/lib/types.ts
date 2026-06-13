@@ -85,3 +85,25 @@ export interface MatchCreate {
   match_number: number
   map?: string | null
 }
+
+export interface ExtractedPlayer {
+  ign: string
+  finishes: number | null
+}
+
+export interface ExtractedSquad {
+  placement: number
+  players: ExtractedPlayer[]
+}
+
+export interface UploadExtraction {
+  upload_id: number
+  image_hash: string
+  squads: ExtractedSquad[] | null
+  error: string | null
+}
+
+export interface ExtractResponse {
+  match_id: number
+  results: UploadExtraction[]
+}

@@ -22,3 +22,7 @@ class StorageBackend(Protocol):
     def url_for(self, key: str) -> str:
         """Return the URL for an already-stored ``key``."""
         ...
+
+    def read(self, key: str) -> bytes:
+        """Return the raw bytes previously stored under ``key``."""
+        ...

@@ -63,3 +63,13 @@ class SupabaseStorage:
 
     def url_for(self, key: str) -> str:
         return f"{self.base}/storage/v1/object/public/{self.bucket}/{key}"
+
+    def read(self, key: str) -> bytes:
+        # Authenticated fetch so it works regardless of bucket public/private.
+        endpoint = f"{self.base}/storage/v1/object/{self.bucket}/{key}"
+        resp = httpx.get(endpoint, headers=self._headers, timeout=30.0)
+        if resp.status_code != 200:
+            raise SupabaseStorageError(
+                f"Supabase read failed ({resp.status_code}): {resp.text}"
+            )
+        return resp.content

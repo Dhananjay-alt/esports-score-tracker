@@ -1,4 +1,5 @@
 import type {
+  ExtractResponse,
   Match,
   MatchCreate,
   MatchDetail,
@@ -74,6 +75,8 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   getMatch: (matchId: number) => request<MatchDetail>(`/matches/${matchId}`),
+  extractMatch: (matchId: number) =>
+    request<ExtractResponse>(`/matches/${matchId}/extract`, { method: 'POST' }),
 
   // Multipart upload — must NOT set Content-Type (browser sets the boundary).
   uploadScreenshot: async (matchId: number, file: File): Promise<MatchUpload> => {

@@ -35,3 +35,7 @@ Thumbs.db
 # --- Local uploads / scratch (local storage backend writes here) ---
 uploads/
 *.log
+
+# --- Sample/test screenshots (may contain real player names) ---
+screenshot/
+screenshots/

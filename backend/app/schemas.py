@@ -120,3 +120,33 @@ class MatchOut(BaseModel):
 
 class MatchDetailOut(MatchOut):
     uploads: list[MatchUploadOut]
+
+
+# --- Extraction contract (validates the model's JSON output) ---
+
+
+class ExtractedPlayer(BaseModel):
+    ign: str = Field(min_length=1)
+    finishes: int | None = None  # null when unreadable; never guessed
+
+
+class ExtractedSquad(BaseModel):
+    placement: int = Field(ge=1)
+    players: list[ExtractedPlayer]
+
+
+class ExtractionResult(BaseModel):
+    match_screen: str = "ranking"
+    squads: list[ExtractedSquad]
+
+
+class UploadExtraction(BaseModel):
+    upload_id: int
+    image_hash: str
+    squads: list[ExtractedSquad] | None = None
+    error: str | None = None
+
+
+class ExtractResponse(BaseModel):
+    match_id: int
+    results: list[UploadExtraction]

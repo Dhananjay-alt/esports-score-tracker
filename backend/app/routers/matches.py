@@ -9,8 +9,16 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.config import settings
 from app.database import get_db
+from app.extraction import content_type_for_key, extract_squads
 from app.models import Match, MatchUpload, Tournament
-from app.schemas import MatchCreate, MatchDetailOut, MatchOut, MatchUploadOut
+from app.schemas import (
+    ExtractResponse,
+    MatchCreate,
+    MatchDetailOut,
+    MatchOut,
+    MatchUploadOut,
+    UploadExtraction,
+)
 from app.storage import get_storage
 
 router = APIRouter(tags=["matches"])
@@ -131,3 +139,38 @@ async def upload_screenshot(
         raise HTTPException(status_code=409, detail="Duplicate image (already uploaded)")
     db.refresh(upload)
     return _upload_out(upload)
+
+
+@router.post("/matches/{match_id}/extract", response_model=ExtractResponse)
+def extract_match(match_id: int, db: Session = Depends(get_db)):
+    match = db.scalar(
+        select(Match).where(Match.id == match_id).options(selectinload(Match.uploads))
+    )
+    if match is None:
+        raise HTTPException(status_code=404, detail="Match not found")
+    if not match.uploads:
+        raise HTTPException(status_code=400, detail="No screenshots uploaded for this match")
+
+    storage = get_storage()
+    results: list[UploadExtraction] = []
+
+    for upload in match.uploads:
+        try:
+            image_bytes = storage.read(upload.storage_path)
+            result = extract_squads(image_bytes, content_type_for_key(upload.storage_path))
+            # Persist raw extraction on the upload (matching/scoring use it later).
+            upload.extracted_json = result.model_dump()
+            results.append(
+                UploadExtraction(
+                    upload_id=upload.id, image_hash=upload.image_hash, squads=result.squads
+                )
+            )
+        except Exception as e:  # noqa: BLE001 - one bad image must not fail the batch
+            results.append(
+                UploadExtraction(
+                    upload_id=upload.id, image_hash=upload.image_hash, error=str(e)
+                )
+            )
+
+    db.commit()
+    return ExtractResponse(match_id=match_id, results=results)
