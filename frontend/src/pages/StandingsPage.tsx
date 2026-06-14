@@ -30,12 +30,28 @@ export default function StandingsPage() {
     <div className="stack">
       <section className="card">
         <Link to={`/tournaments/${tournamentId}`} className="link">← Back to tournament</Link>
-        <h2 style={{ margin: '8px 0 4px' }}>Overall standings</h2>
-        <p className="muted" style={{ margin: 0 }}>
-          {standings.scoring_scheme} · {standings.matches_counted} confirmed{' '}
-          {standings.matches_counted === 1 ? 'match' : 'matches'} counted · tiebreakers:{' '}
-          {standings.tiebreakers.join(' → ')}
-        </p>
+        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <div>
+            <h2 style={{ margin: '8px 0 4px' }}>Overall standings</h2>
+            <p className="muted" style={{ margin: 0 }}>
+              {standings.scoring_scheme} · {standings.matches_counted} confirmed{' '}
+              {standings.matches_counted === 1 ? 'match' : 'matches'} counted · tiebreakers:{' '}
+              {standings.tiebreakers.join(' → ')}
+            </p>
+          </div>
+          {standings.rows.length > 0 && (
+            <div className="row">
+              <a className="ghost" style={{ textDecoration: 'none' }}
+                 href={`/api/tournaments/${tournamentId}/standings/export.csv`}>
+                ⤓ CSV
+              </a>
+              <a className="ghost" style={{ textDecoration: 'none' }}
+                 href={`/api/tournaments/${tournamentId}/standings/export.png`}>
+                ⤓ PNG
+              </a>
+            </div>
+          )}
+        </div>
       </section>
 
       <section className="card">

@@ -36,11 +36,12 @@ score-tracker/
 │   │   ├── merge.py        multi-screenshot merge/dedupe by placement
 │   │   ├── scoring.py      placement + finish points (scheme-driven)
 │   │   ├── standings.py    aggregate confirmed matches + tiebreakers
+│   │   ├── exports.py      standings CSV + rendered PNG (Pillow)
 │   │   ├── drafts.py       merge→match→score→persist draft results
 │   │   ├── seed.py         default BGMI scoring scheme
 │   │   ├── storage/        pluggable backends: local, supabase
 │   │   └── routers/        scoring_schemes, tournaments, matches
-│   ├── tests/              normalization, extraction, matching, merge, scoring, standings
+│   ├── tests/              normalization, extraction, matching, merge, scoring, standings, exports
 │   ├── alembic/            migrations (env + versions/)
 │   ├── alembic.ini, pytest.ini
 │   ├── requirements.txt, requirements-dev.txt
@@ -130,6 +131,17 @@ docker compose up --build
 # api → http://localhost:8000   ·   db → localhost:5432
 ```
 
+## Exports
+
+Cumulative standings can be exported from the standings screen or directly:
+
+```
+GET /tournaments/{id}/standings/export.csv   # spreadsheet-ready CSV
+GET /tournaments/{id}/standings/export.png    # rendered standings image
+```
+
+The PNG is drawn with Pillow (bundled DejaVuSans, no system fonts required).
+
 ## Conventions
 
 - **Secrets** live only in `.env` files (git-ignored). Commit only `.env.example`.
@@ -150,7 +162,5 @@ docker compose up --build
 - [x] **Phase 6** — scoring + draft squad/player results + `/review`
 - [x] **Phase 7** — review grid UI (edit, reassign, highlights) + confirm
 - [x] **Phase 8** — match table + cumulative standings + tiebreakers
-- [ ] Phase 7 — review grid UI + confirm
-- [ ] Phase 8 — match table + cumulative standings + tiebreakers
-- [ ] Phase 9 — CSV + PNG export
+- [x] **Phase 9** — CSV + PNG standings export
 - [ ] Phase 10 — auth (Supabase) + per-user scoping + roles

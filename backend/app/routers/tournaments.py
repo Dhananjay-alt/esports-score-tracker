@@ -1,10 +1,11 @@
 """Tournament + roster (teams / players) endpoints."""
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.database import get_db
+from app.exports import standings_csv, standings_png
 from app.models import Match, MatchStatus, Player, ScoringScheme, Team, Tournament
 from app.normalization import normalize_ign
 from app.schemas import (
@@ -76,9 +77,7 @@ def get_roster(tournament_id: int, db: Session = Depends(get_db)):
     return RosterOut(tournament_id=tournament_id, teams=teams)
 
 
-@router.get("/{tournament_id}/standings", response_model=StandingsOut)
-def get_standings(tournament_id: int, db: Session = Depends(get_db)):
-    """Cumulative standings across confirmed matches, tiebreakers applied."""
+def _standings_for(db: Session, tournament_id: int):
     tournament = _get_tournament_or_404(db, tournament_id)
     scheme = tournament.scoring_scheme
     standings = compute_standings(db, tournament_id, scheme.tiebreakers)
@@ -86,7 +85,14 @@ def get_standings(tournament_id: int, db: Session = Depends(get_db)):
         select(func.count())
         .select_from(Match)
         .where(Match.tournament_id == tournament_id, Match.status == MatchStatus.confirmed)
-    )
+    ) or 0
+    return tournament, scheme, standings, matches_counted
+
+
+@router.get("/{tournament_id}/standings", response_model=StandingsOut)
+def get_standings(tournament_id: int, db: Session = Depends(get_db)):
+    """Cumulative standings across confirmed matches, tiebreakers applied."""
+    tournament, scheme, standings, matches_counted = _standings_for(db, tournament_id)
     return StandingsOut(
         tournament_id=tournament_id,
         scoring_scheme=scheme.name,
@@ -107,4 +113,38 @@ def get_standings(tournament_id: int, db: Session = Depends(get_db)):
             )
             for s in standings
         ],
+    )
+
+
+def _safe_filename(name: str) -> str:
+    keep = "".join(c if c.isalnum() else "_" for c in name).strip("_")
+    return keep or "standings"
+
+
+@router.get("/{tournament_id}/standings/export.csv")
+def export_standings_csv(tournament_id: int, db: Session = Depends(get_db)):
+    tournament, _, standings, _ = _standings_for(db, tournament_id)
+    csv_text = standings_csv(standings)
+    fname = f"{_safe_filename(tournament.name)}_standings.csv"
+    return Response(
+        content=csv_text,
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )
+
+
+@router.get("/{tournament_id}/standings/export.png")
+def export_standings_png(tournament_id: int, db: Session = Depends(get_db)):
+    tournament, scheme, standings, matches_counted = _standings_for(db, tournament_id)
+    subtitle = (
+        f"{scheme.name} · {matches_counted} confirmed "
+        f"{'match' if matches_counted == 1 else 'matches'} · "
+        f"tiebreakers: {' > '.join(scheme.tiebreakers)}"
+    )
+    png = standings_png(f"Overall Standings · {tournament.name}", subtitle, standings)
+    fname = f"{_safe_filename(tournament.name)}_standings.png"
+    return Response(
+        content=png,
+        media_type="image/png",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
     )
