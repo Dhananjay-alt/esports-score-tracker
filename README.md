@@ -2,9 +2,9 @@
 
 Turns BGMI match-result screenshots into per-match points tables and cumulative
 tournament standings — with a **mandatory human review step** before anything is
-saved. Screenshots are read by Gemini Vision; the backend matches squads to the
-roster, applies a configurable scoring scheme, and surfaces an editable review
-grid.
+saved. Screenshots are read by a Groq-hosted vision model (Llama 4); the backend
+matches squads to the roster, applies a configurable scoring scheme, and surfaces
+an editable review grid.
 
 > Status: **all phases (0–10) complete** — end-to-end screenshot → review →
 > standings, with Supabase email/password auth and per-user (owner-only) scoping.
@@ -16,7 +16,7 @@ grid.
 | Backend  | Python 3.12, FastAPI, SQLAlchemy, Alembic, Pydantic v2           |
 | DB       | Postgres (local via Docker; Supabase in prod)                    |
 | Storage  | Supabase Storage (raw screenshots)                               |
-| AI       | Google Gemini (vision)                                           |
+| AI       | Groq (Llama 4 vision)                                            |
 | Frontend | React + TypeScript + Vite, TanStack Query                        |
 
 ## Layout
@@ -61,7 +61,7 @@ score-tracker/
 
 ```
 ┌──────────┐   upload    ┌─────────────┐   extract    ┌────────────┐
-│ Frontend │ ─────────▶  │  FastAPI    │ ───────────▶ │  Gemini    │
+│ Frontend │ ─────────▶  │  FastAPI    │ ───────────▶ │   Groq     │
 │ (Vite)   │ ◀───────── │  backend    │ ◀─────────── │  Vision    │
 └──────────┘  review     └─────┬───────┘  squads JSON └────────────┘
      ▲                         │
@@ -144,7 +144,8 @@ every tournament/match/standings/export route checks it (`401` unauthenticated,
 login. Set `AUTH_ENABLED=false` to bypass auth with a dev user for local work.
 
 Env: backend needs `SUPABASE_URL` + `SUPABASE_ANON_KEY` (+ `SUPABASE_KEY` service
-role for storage); frontend needs `VITE_SUPABASE_URL` + `VITE_SUPABASE_ANON_KEY`.
+role for storage) and `GROQ_API_KEY` for extraction; frontend needs
+`VITE_SUPABASE_URL` + `VITE_SUPABASE_ANON_KEY`.
 
 ## Exports
 
