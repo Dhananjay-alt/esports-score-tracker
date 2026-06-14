@@ -34,10 +34,12 @@ score-tracker/
 │   │   ├── extraction.py   Groq vision: prompt, parse, validate, retry
 │   │   ├── matching.py     set-based squad→team matching (RapidFuzz)
 │   │   ├── merge.py        multi-screenshot merge/dedupe by placement
+│   │   ├── scoring.py      placement + finish points (scheme-driven)
+│   │   ├── drafts.py       merge→match→score→persist draft results
 │   │   ├── seed.py         default BGMI scoring scheme
 │   │   ├── storage/        pluggable backends: local, supabase
 │   │   └── routers/        scoring_schemes, tournaments, matches
-│   ├── tests/              normalization, extraction, matching, merge
+│   ├── tests/              normalization, extraction, matching, merge, scoring
 │   ├── alembic/            migrations (env + versions/)
 │   ├── alembic.ini, pytest.ini
 │   ├── requirements.txt, requirements-dev.txt
@@ -144,7 +146,7 @@ docker compose up --build
 - [x] **Phase 3** — image upload + storage (local/Supabase) + hashing/dedupe
 - [x] **Phase 4** — Groq vision extraction (prompt, parser, validation, retry)
 - [x] **Phase 5** — normalization + set-based squad→team matching + merge
-- [ ] Phase 6 — scoring + draft results + `/review`
+- [x] **Phase 6** — scoring + draft squad/player results + `/review`
 - [ ] Phase 7 — review grid UI + confirm
 - [ ] Phase 8 — match table + cumulative standings + tiebreakers
 - [ ] Phase 9 — CSV + PNG export

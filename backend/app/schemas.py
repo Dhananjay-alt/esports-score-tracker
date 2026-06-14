@@ -188,3 +188,48 @@ class MatchPreviewOut(BaseModel):
     squads: list[SquadMatchOut]
     conflicts: list[PlacementConflictOut]
     unmatched_count: int
+
+
+# --- Review grid (persisted draft results + flags) ---
+
+
+class ReviewPlayerOut(BaseModel):
+    player_result_id: int
+    ign_raw: str
+    finishes: int | None
+    player_id: int | None
+    matched: bool
+    match_confidence: float | None
+    finishes_missing: bool
+
+
+class ReviewSquadOut(BaseModel):
+    squad_result_id: int
+    placement: int
+    team_id: int | None
+    team_name: str | None
+    team_finishes: int
+    placement_points: int
+    finish_points: int
+    total_points: int
+    match_confidence: float | None
+    confirmed: bool
+    needs_review: bool
+    flags: list[str]
+    players: list[ReviewPlayerOut]
+
+
+class ReviewSummary(BaseModel):
+    squads: int
+    unmatched: int
+    low_confidence: int
+    missing_finishes: int
+    conflicts: int
+
+
+class ReviewOut(BaseModel):
+    match_id: int
+    status: str
+    squads: list[ReviewSquadOut]
+    conflicts: list[PlacementConflictOut]
+    summary: ReviewSummary

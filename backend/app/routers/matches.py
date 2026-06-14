@@ -9,10 +9,11 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.config import settings
 from app.database import get_db
+from app.drafts import build_draft_results, load_roster
 from app.extraction import content_type_for_key, extract_squads
-from app.matching import RosterEntry, match_squad
+from app.matching import match_squad
 from app.merge import merge_extractions
-from app.models import Match, MatchUpload, Player, Team, Tournament
+from app.models import Match, MatchStatus, MatchUpload, SquadResult, Tournament
 from app.schemas import (
     ConflictVariantOut,
     ExtractionResult,
@@ -24,10 +25,16 @@ from app.schemas import (
     MatchUploadOut,
     PlacementConflictOut,
     PlayerMatchOut,
+    ReviewOut,
+    ReviewPlayerOut,
+    ReviewSquadOut,
+    ReviewSummary,
     SquadMatchOut,
     UploadExtraction,
 )
 from app.storage import get_storage
+
+LOW_CONFIDENCE = 0.75  # squads at/under this are flagged for review
 
 router = APIRouter(tags=["matches"])
 
@@ -156,6 +163,8 @@ def extract_match(match_id: int, db: Session = Depends(get_db)):
     )
     if match is None:
         raise HTTPException(status_code=404, detail="Match not found")
+    if match.status == MatchStatus.confirmed:
+        raise HTTPException(status_code=409, detail="Match is confirmed; cannot re-extract")
     if not match.uploads:
         raise HTTPException(status_code=400, detail="No screenshots uploaded for this match")
 
@@ -181,18 +190,9 @@ def extract_match(match_id: int, db: Session = Depends(get_db)):
             )
 
     db.commit()
+    # Turn the fresh extractions into scored draft results (merge + match + score).
+    build_draft_results(db, match)
     return ExtractResponse(match_id=match_id, results=results)
-
-
-def _load_roster(db: Session, tournament_id: int) -> tuple[list[RosterEntry], dict[int, str]]:
-    rows = db.execute(
-        select(Player.id, Player.team_id, Player.ign_normalized, Team.name)
-        .join(Team, Player.team_id == Team.id)
-        .where(Team.tournament_id == tournament_id)
-    ).all()
-    roster = [RosterEntry(player_id=r[0], team_id=r[1], ign_normalized=r[2]) for r in rows]
-    team_names = {r[1]: r[3] for r in rows}
-    return roster, team_names
 
 
 @router.get("/matches/{match_id}/match-preview", response_model=MatchPreviewOut)
@@ -219,7 +219,7 @@ def match_preview(match_id: int, db: Session = Depends(get_db)):
         )
 
     merged = merge_extractions(extracted)
-    roster, team_names = _load_roster(db, match.tournament_id)
+    roster, team_names = load_roster(db, match.tournament_id)
 
     squads_out: list[SquadMatchOut] = []
     unmatched = 0
@@ -261,4 +261,103 @@ def match_preview(match_id: int, db: Session = Depends(get_db)):
         squads=sorted(squads_out, key=lambda s: s.placement),
         conflicts=conflicts_out,
         unmatched_count=unmatched,
+    )
+
+
+@router.get("/matches/{match_id}/review", response_model=ReviewOut)
+def review_match(match_id: int, db: Session = Depends(get_db)):
+    """Persisted draft results + confidence flags for the review grid.
+
+    Conflicting placements (uploads disagree) are recomputed from the stored
+    extractions and surfaced separately — they have no draft row to edit.
+    """
+    match = db.scalar(
+        select(Match)
+        .where(Match.id == match_id)
+        .options(
+            selectinload(Match.uploads),
+            selectinload(Match.squad_results).selectinload(SquadResult.player_results),
+        )
+    )
+    if match is None:
+        raise HTTPException(status_code=404, detail="Match not found")
+
+    _, team_names = load_roster(db, match.tournament_id)
+
+    extracted = [
+        (u.id, ExtractionResult.model_validate(u.extracted_json))
+        for u in match.uploads
+        if u.extracted_json
+    ]
+    merged = merge_extractions(extracted)
+    conflicts_out = [
+        PlacementConflictOut(
+            placement=c.placement,
+            variants=[ConflictVariantOut(upload_id=v.upload_id, players=v.players) for v in c.variants],
+        )
+        for c in merged.conflicts
+    ]
+
+    squads_out: list[ReviewSquadOut] = []
+    n_unmatched = n_low = n_missing = 0
+
+    for sr in sorted(match.squad_results, key=lambda s: s.placement):
+        players_out: list[ReviewPlayerOut] = []
+        squad_missing = False
+        for pr in sr.player_results:
+            missing = pr.finishes is None
+            squad_missing = squad_missing or missing
+            players_out.append(
+                ReviewPlayerOut(
+                    player_result_id=pr.id,
+                    ign_raw=pr.ign_raw,
+                    finishes=pr.finishes,
+                    player_id=pr.player_id,
+                    matched=pr.player_id is not None,
+                    match_confidence=pr.match_confidence,
+                    finishes_missing=missing,
+                )
+            )
+
+        flags: list[str] = []
+        if sr.team_id is None:
+            flags.append("unmatched_team")
+            n_unmatched += 1
+        if sr.match_confidence is not None and sr.match_confidence < LOW_CONFIDENCE:
+            flags.append("low_confidence")
+            n_low += 1
+        if squad_missing:
+            flags.append("missing_finishes")
+            n_missing += 1
+
+        squads_out.append(
+            ReviewSquadOut(
+                squad_result_id=sr.id,
+                placement=sr.placement,
+                team_id=sr.team_id,
+                team_name=team_names.get(sr.team_id) if sr.team_id else None,
+                team_finishes=sr.team_finishes,
+                placement_points=sr.placement_points,
+                finish_points=sr.finish_points,
+                total_points=sr.total_points,
+                match_confidence=sr.match_confidence,
+                confirmed=sr.confirmed,
+                needs_review=bool(flags),
+                flags=flags,
+                players=players_out,
+            )
+        )
+
+    return ReviewOut(
+        match_id=match_id,
+        status=match.status.value,
+        squads=squads_out,
+        conflicts=conflicts_out,
+        summary=ReviewSummary(
+            squads=len(squads_out),
+            unmatched=n_unmatched,
+            low_confidence=n_low,
+            missing_finishes=n_missing,
+            conflicts=len(conflicts_out),
+        ),
     )
