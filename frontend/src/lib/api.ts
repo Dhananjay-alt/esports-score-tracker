@@ -16,6 +16,7 @@ import type {
   TournamentCreate,
   TournamentDetail,
 } from './types'
+import { accessToken } from './supabase'
 
 // In dev, vite proxies /api -> http://localhost:8000 (see vite.config.ts).
 const BASE = import.meta.env.VITE_API_BASE ?? '/api'
@@ -28,10 +29,19 @@ export class ApiError extends Error {
   }
 }
 
+async function authHeader(): Promise<Record<string, string>> {
+  const token = await accessToken()
+  return token ? { Authorization: `Bearer ${token}` } : {}
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
     ...init,
-    headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(await authHeader()),
+      ...(init?.headers ?? {}),
+    },
   })
   if (!res.ok) {
     let detail = `HTTP ${res.status}`
@@ -95,6 +105,15 @@ export const api = {
   getStandings: (tournamentId: number) =>
     request<Standings>(`/tournaments/${tournamentId}/standings`),
 
+  // Authenticated file download (exports can't use a plain <a href> + Bearer).
+  downloadStandings: async (tournamentId: number, fmt: 'csv' | 'png'): Promise<Blob> => {
+    const res = await fetch(`${BASE}/tournaments/${tournamentId}/standings/export.${fmt}`, {
+      headers: await authHeader(),
+    })
+    if (!res.ok) throw new ApiError(res.status, `Export failed (HTTP ${res.status})`)
+    return res.blob()
+  },
+
   // Multipart upload — must NOT set Content-Type (browser sets the boundary).
   uploadScreenshot: async (matchId: number, file: File): Promise<MatchUpload> => {
     const form = new FormData()
@@ -102,6 +121,7 @@ export const api = {
     const res = await fetch(`${BASE}/matches/${matchId}/uploads`, {
       method: 'POST',
       body: form,
+      headers: await authHeader(),
     })
     if (!res.ok) {
       let detail = `HTTP ${res.status}`

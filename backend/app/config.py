@@ -43,8 +43,13 @@ class Settings(BaseSettings):
     # --- External services ---
     gemini_api_key: str = ""
     supabase_url: str = ""
-    supabase_key: str = ""
+    supabase_key: str = ""  # service_role secret (server-side storage, admin)
+    supabase_anon_key: str = ""  # publishable/anon key (auth apikey, frontend)
     supabase_storage_bucket: str = "screenshots"
+
+    # --- Auth ---
+    # When False, auth is bypassed with a dev user (local/testing only).
+    auth_enabled: bool = True
 
     @property
     def allowed_image_types_set(self) -> set[str]:

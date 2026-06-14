@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
+from app.auth import AuthUser, current_user
 from app.config import settings
 from app.database import get_db
 from app.drafts import build_draft_results, load_roster
@@ -45,6 +46,21 @@ router = APIRouter(tags=["matches"])
 _EXT_BY_TYPE = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}
 
 
+def _assert_owns_tournament(db: Session, tournament_id: int, user: AuthUser) -> Tournament:
+    tournament = db.get(Tournament, tournament_id)
+    if tournament is None:
+        raise HTTPException(status_code=404, detail="Tournament not found")
+    if tournament.owner_id != user.id:
+        raise HTTPException(status_code=403, detail="Not your tournament")
+    return tournament
+
+
+def _assert_owns_match(db: Session, match: Match, user: AuthUser) -> None:
+    tournament = db.get(Tournament, match.tournament_id)
+    if tournament is None or tournament.owner_id != user.id:
+        raise HTTPException(status_code=403, detail="Not your match")
+
+
 def _get_match_or_404(db: Session, match_id: int) -> Match:
     match = db.get(Match, match_id)
     if match is None:
@@ -59,9 +75,13 @@ def _upload_out(upload: MatchUpload) -> MatchUploadOut:
 
 
 @router.post("/tournaments/{tournament_id}/matches", response_model=MatchOut, status_code=201)
-def create_match(tournament_id: int, payload: MatchCreate, db: Session = Depends(get_db)):
-    if db.get(Tournament, tournament_id) is None:
-        raise HTTPException(status_code=404, detail="Tournament not found")
+def create_match(
+    tournament_id: int,
+    payload: MatchCreate,
+    db: Session = Depends(get_db),
+    user: AuthUser = Depends(current_user),
+):
+    _assert_owns_tournament(db, tournament_id, user)
 
     match = Match(
         tournament_id=tournament_id,
@@ -82,9 +102,12 @@ def create_match(tournament_id: int, payload: MatchCreate, db: Session = Depends
 
 
 @router.get("/tournaments/{tournament_id}/matches", response_model=list[MatchOut])
-def list_matches(tournament_id: int, db: Session = Depends(get_db)):
-    if db.get(Tournament, tournament_id) is None:
-        raise HTTPException(status_code=404, detail="Tournament not found")
+def list_matches(
+    tournament_id: int,
+    db: Session = Depends(get_db),
+    user: AuthUser = Depends(current_user),
+):
+    _assert_owns_tournament(db, tournament_id, user)
     return db.scalars(
         select(Match)
         .where(Match.tournament_id == tournament_id)
@@ -93,12 +116,17 @@ def list_matches(tournament_id: int, db: Session = Depends(get_db)):
 
 
 @router.get("/matches/{match_id}", response_model=MatchDetailOut)
-def get_match(match_id: int, db: Session = Depends(get_db)):
+def get_match(
+    match_id: int,
+    db: Session = Depends(get_db),
+    user: AuthUser = Depends(current_user),
+):
     match = db.scalar(
         select(Match).where(Match.id == match_id).options(selectinload(Match.uploads))
     )
     if match is None:
         raise HTTPException(status_code=404, detail="Match not found")
+    _assert_owns_match(db, match, user)
     detail = MatchDetailOut.model_validate(match)
     detail.uploads = [_upload_out(u) for u in match.uploads]
     return detail
@@ -106,9 +134,12 @@ def get_match(match_id: int, db: Session = Depends(get_db)):
 
 @router.post("/matches/{match_id}/uploads", response_model=MatchUploadOut, status_code=201)
 async def upload_screenshot(
-    match_id: int, file: UploadFile = File(...), db: Session = Depends(get_db)
+    match_id: int,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    user: AuthUser = Depends(current_user),
 ):
-    _get_match_or_404(db, match_id)
+    _assert_owns_match(db, _get_match_or_404(db, match_id), user)
 
     content_type = (file.content_type or "").lower()
     if content_type not in settings.allowed_image_types_set:
@@ -161,12 +192,17 @@ async def upload_screenshot(
 
 
 @router.post("/matches/{match_id}/extract", response_model=ExtractResponse)
-def extract_match(match_id: int, db: Session = Depends(get_db)):
+def extract_match(
+    match_id: int,
+    db: Session = Depends(get_db),
+    user: AuthUser = Depends(current_user),
+):
     match = db.scalar(
         select(Match).where(Match.id == match_id).options(selectinload(Match.uploads))
     )
     if match is None:
         raise HTTPException(status_code=404, detail="Match not found")
+    _assert_owns_match(db, match, user)
     if match.status == MatchStatus.confirmed:
         raise HTTPException(status_code=409, detail="Match is confirmed; cannot re-extract")
     if not match.uploads:
@@ -200,7 +236,11 @@ def extract_match(match_id: int, db: Session = Depends(get_db)):
 
 
 @router.get("/matches/{match_id}/match-preview", response_model=MatchPreviewOut)
-def match_preview(match_id: int, db: Session = Depends(get_db)):
+def match_preview(
+    match_id: int,
+    db: Session = Depends(get_db),
+    user: AuthUser = Depends(current_user),
+):
     """Merge a match's extractions and propose team assignments — NOT persisted.
 
     Read-only precursor to the Phase 6 /review flow: shows what set-based matching
@@ -211,6 +251,7 @@ def match_preview(match_id: int, db: Session = Depends(get_db)):
     )
     if match is None:
         raise HTTPException(status_code=404, detail="Match not found")
+    _assert_owns_match(db, match, user)
 
     extracted = [
         (u.id, ExtractionResult.model_validate(u.extracted_json))
@@ -366,7 +407,11 @@ def _build_review(db: Session, match: Match) -> ReviewOut:
 
 
 @router.get("/matches/{match_id}/table", response_model=MatchTableOut)
-def match_table(match_id: int, db: Session = Depends(get_db)):
+def match_table(
+    match_id: int,
+    db: Session = Depends(get_db),
+    user: AuthUser = Depends(current_user),
+):
     """Single-match points table: this match's squads ranked by placement."""
     match = db.scalar(
         select(Match)
@@ -375,6 +420,7 @@ def match_table(match_id: int, db: Session = Depends(get_db)):
     )
     if match is None:
         raise HTTPException(status_code=404, detail="Match not found")
+    _assert_owns_match(db, match, user)
 
     _, team_names = load_roster(db, match.tournament_id)
     rows = [
@@ -399,13 +445,19 @@ def match_table(match_id: int, db: Session = Depends(get_db)):
 
 
 @router.get("/matches/{match_id}/review", response_model=ReviewOut)
-def review_match(match_id: int, db: Session = Depends(get_db)):
+def review_match(
+    match_id: int,
+    db: Session = Depends(get_db),
+    user: AuthUser = Depends(current_user),
+):
     """Persisted draft results + confidence flags for the review grid.
 
     Conflicting placements (uploads disagree) are recomputed from the stored
     extractions and surfaced separately — they have no draft row to edit.
     """
-    return _build_review(db, _load_match_for_review(db, match_id))
+    match = _load_match_for_review(db, match_id)
+    _assert_owns_match(db, match, user)
+    return _build_review(db, match)
 
 
 def _rescore_squad(squad: SquadResult, scheme) -> None:
@@ -418,13 +470,19 @@ def _rescore_squad(squad: SquadResult, scheme) -> None:
 
 
 @router.patch("/matches/{match_id}/results", response_model=ReviewOut)
-def patch_results(match_id: int, payload: ResultsPatch, db: Session = Depends(get_db)):
+def patch_results(
+    match_id: int,
+    payload: ResultsPatch,
+    db: Session = Depends(get_db),
+    user: AuthUser = Depends(current_user),
+):
     """Apply review-grid edits (fix IGNs, finishes, reassign team) and rescore.
 
     Only fields explicitly present in the request are changed. Rescoring runs for
     every touched squad. Manually setting a team marks it fully confident.
     """
     match = _load_match_for_review(db, match_id)
+    _assert_owns_match(db, match, user)
     if match.status == MatchStatus.confirmed:
         raise HTTPException(status_code=409, detail="Match is confirmed; unlock not supported")
 
@@ -479,13 +537,18 @@ def patch_results(match_id: int, payload: ResultsPatch, db: Session = Depends(ge
 
 
 @router.post("/matches/{match_id}/confirm", response_model=ReviewOut)
-def confirm_match(match_id: int, db: Session = Depends(get_db)):
+def confirm_match(
+    match_id: int,
+    db: Session = Depends(get_db),
+    user: AuthUser = Depends(current_user),
+):
     """Lock a match: status -> confirmed, all draft rows marked confirmed.
 
     Confirmed matches are what cumulative standings aggregate (Phase 8). Blocks
     if two squads are assigned to the same team (a team appears once per match).
     """
     match = _load_match_for_review(db, match_id)
+    _assert_owns_match(db, match, user)
     if match.status == MatchStatus.confirmed:
         return _build_review(db, match)  # idempotent no-op
 

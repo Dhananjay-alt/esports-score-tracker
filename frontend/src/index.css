@@ -46,6 +46,24 @@ body {
   color: var(--muted);
   font-size: 13px;
 }
+.topbar-spacer {
+  flex: 1;
+}
+
+/* --- auth --- */
+.auth-wrap {
+  display: flex;
+  justify-content: center;
+  padding-top: 32px;
+}
+.auth-card {
+  width: 100%;
+  max-width: 380px;
+}
+.auth-card .primary {
+  width: 100%;
+  margin-top: 4px;
+}
 
 .content {
   max-width: 860px;

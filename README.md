@@ -6,8 +6,8 @@ saved. Screenshots are read by Gemini Vision; the backend matches squads to the
 roster, applies a configurable scoring scheme, and surfaces an editable review
 grid.
 
-> Status: **Phase 0** — monorepo scaffold, FastAPI health route, Vite React
-> shell, docker-compose (api + db), env/secrets config.
+> Status: **all phases (0–10) complete** — end-to-end screenshot → review →
+> standings, with Supabase email/password auth and per-user (owner-only) scoping.
 
 ## Stack
 
@@ -27,6 +27,7 @@ score-tracker/
 │   ├── app/
 │   │   ├── main.py         app + routers
 │   │   ├── config.py       pydantic-settings (env-driven)
+│   │   ├── auth.py         Supabase token verification + current_user
 │   │   ├── database.py     engine, session, Base
 │   │   ├── models.py       all 8 ORM tables
 │   │   ├── schemas.py      Pydantic request/response models
@@ -49,9 +50,9 @@ score-tracker/
 │   └── .env.example
 ├── frontend/           Vite + React + TS + TanStack Query + Router
 │   └── src/
-│       ├── pages/      HomePage, TournamentPage, MatchPage, StandingsPage
+│       ├── pages/      HomePage, TournamentPage, MatchPage, StandingsPage, LoginPage
 │       ├── components/ RosterEditor, SchemeForm, MatchesPanel, ReviewGrid
-│       └── lib/        api, types, recent
+│       └── lib/        api, types, recent, supabase, auth
 ├── docker-compose.yml  api + db
 └── .env.example
 ```
@@ -131,6 +132,20 @@ docker compose up --build
 # api → http://localhost:8000   ·   db → localhost:5432
 ```
 
+## Auth & access
+
+Sign-in uses **Supabase Auth (email/password)**. The frontend authenticates with
+`@supabase/supabase-js` and sends the access token as a Bearer header; the backend
+validates it via Supabase's `/auth/v1/user` (works with any JWT signing scheme).
+
+Scoping is **owner-only**: each tournament's `owner_id` is the Supabase user id, and
+every tournament/match/standings/export route checks it (`401` unauthenticated,
+`403` if it isn't yours). Scoring schemes are shared reference data but still require
+login. Set `AUTH_ENABLED=false` to bypass auth with a dev user for local work.
+
+Env: backend needs `SUPABASE_URL` + `SUPABASE_ANON_KEY` (+ `SUPABASE_KEY` service
+role for storage); frontend needs `VITE_SUPABASE_URL` + `VITE_SUPABASE_ANON_KEY`.
+
 ## Exports
 
 Cumulative standings can be exported from the standings screen or directly:
@@ -163,4 +178,4 @@ The PNG is drawn with Pillow (bundled DejaVuSans, no system fonts required).
 - [x] **Phase 7** — review grid UI (edit, reassign, highlights) + confirm
 - [x] **Phase 8** — match table + cumulative standings + tiebreakers
 - [x] **Phase 9** — CSV + PNG standings export
-- [ ] Phase 10 — auth (Supabase) + per-user scoping + roles
+- [x] **Phase 10** — Supabase email/password auth + per-user (owner-only) scoping

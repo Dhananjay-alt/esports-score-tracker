@@ -12,6 +12,16 @@ export default function StandingsPage() {
     enabled: Number.isFinite(tournamentId),
   })
 
+  async function download(fmt: 'csv' | 'png') {
+    const blob = await api.downloadStandings(tournamentId, fmt)
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `standings.${fmt}`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
   if (standingsQuery.isLoading) return <p className="muted">Loading standings…</p>
   if (standingsQuery.isError) {
     const err = standingsQuery.error
@@ -41,14 +51,8 @@ export default function StandingsPage() {
           </div>
           {standings.rows.length > 0 && (
             <div className="row">
-              <a className="ghost" style={{ textDecoration: 'none' }}
-                 href={`/api/tournaments/${tournamentId}/standings/export.csv`}>
-                ⤓ CSV
-              </a>
-              <a className="ghost" style={{ textDecoration: 'none' }}
-                 href={`/api/tournaments/${tournamentId}/standings/export.png`}>
-                ⤓ PNG
-              </a>
+              <button className="ghost" onClick={() => download('csv')}>⤓ CSV</button>
+              <button className="ghost" onClick={() => download('png')}>⤓ PNG</button>
             </div>
           )}
         </div>
