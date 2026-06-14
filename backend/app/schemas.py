@@ -150,3 +150,41 @@ class UploadExtraction(BaseModel):
 class ExtractResponse(BaseModel):
     match_id: int
     results: list[UploadExtraction]
+
+
+# --- Match preview (merge + squad->team matching, not persisted) ---
+
+
+class PlayerMatchOut(BaseModel):
+    ign: str
+    finishes: int | None
+    matched_player_id: int | None
+    matched_team_id: int | None
+    score: float
+
+
+class SquadMatchOut(BaseModel):
+    placement: int
+    team_id: int | None
+    team_name: str | None
+    confidence: float
+    reason: str
+    source_upload_ids: list[int]
+    players: list[PlayerMatchOut]
+
+
+class ConflictVariantOut(BaseModel):
+    upload_id: int
+    players: list[ExtractedPlayer]
+
+
+class PlacementConflictOut(BaseModel):
+    placement: int
+    variants: list[ConflictVariantOut]
+
+
+class MatchPreviewOut(BaseModel):
+    match_id: int
+    squads: list[SquadMatchOut]
+    conflicts: list[PlacementConflictOut]
+    unmatched_count: int

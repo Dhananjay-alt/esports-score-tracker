@@ -7,3 +7,4 @@ alembic==1.14.0
 psycopg[binary]==3.2.3
 python-multipart==0.0.20
 httpx==0.28.1
+rapidfuzz==3.10.1

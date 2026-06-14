@@ -10,13 +10,21 @@ from sqlalchemy.orm import Session, selectinload
 from app.config import settings
 from app.database import get_db
 from app.extraction import content_type_for_key, extract_squads
-from app.models import Match, MatchUpload, Tournament
+from app.matching import RosterEntry, match_squad
+from app.merge import merge_extractions
+from app.models import Match, MatchUpload, Player, Team, Tournament
 from app.schemas import (
+    ConflictVariantOut,
+    ExtractionResult,
     ExtractResponse,
     MatchCreate,
     MatchDetailOut,
     MatchOut,
+    MatchPreviewOut,
     MatchUploadOut,
+    PlacementConflictOut,
+    PlayerMatchOut,
+    SquadMatchOut,
     UploadExtraction,
 )
 from app.storage import get_storage
@@ -174,3 +182,83 @@ def extract_match(match_id: int, db: Session = Depends(get_db)):
 
     db.commit()
     return ExtractResponse(match_id=match_id, results=results)
+
+
+def _load_roster(db: Session, tournament_id: int) -> tuple[list[RosterEntry], dict[int, str]]:
+    rows = db.execute(
+        select(Player.id, Player.team_id, Player.ign_normalized, Team.name)
+        .join(Team, Player.team_id == Team.id)
+        .where(Team.tournament_id == tournament_id)
+    ).all()
+    roster = [RosterEntry(player_id=r[0], team_id=r[1], ign_normalized=r[2]) for r in rows]
+    team_names = {r[1]: r[3] for r in rows}
+    return roster, team_names
+
+
+@router.get("/matches/{match_id}/match-preview", response_model=MatchPreviewOut)
+def match_preview(match_id: int, db: Session = Depends(get_db)):
+    """Merge a match's extractions and propose team assignments — NOT persisted.
+
+    Read-only precursor to the Phase 6 /review flow: shows what set-based matching
+    would assign, plus any cross-screenshot conflicts.
+    """
+    match = db.scalar(
+        select(Match).where(Match.id == match_id).options(selectinload(Match.uploads))
+    )
+    if match is None:
+        raise HTTPException(status_code=404, detail="Match not found")
+
+    extracted = [
+        (u.id, ExtractionResult.model_validate(u.extracted_json))
+        for u in match.uploads
+        if u.extracted_json
+    ]
+    if not extracted:
+        raise HTTPException(
+            status_code=400, detail="No extractions yet — run POST /matches/{id}/extract first"
+        )
+
+    merged = merge_extractions(extracted)
+    roster, team_names = _load_roster(db, match.tournament_id)
+
+    squads_out: list[SquadMatchOut] = []
+    unmatched = 0
+    for ms in merged.squads:
+        sm = match_squad(ms.placement, ms.players, roster)
+        if sm.team_id is None:
+            unmatched += 1
+        squads_out.append(
+            SquadMatchOut(
+                placement=sm.placement,
+                team_id=sm.team_id,
+                team_name=team_names.get(sm.team_id) if sm.team_id else None,
+                confidence=sm.confidence,
+                reason=sm.reason,
+                source_upload_ids=ms.source_upload_ids,
+                players=[
+                    PlayerMatchOut(
+                        ign=pm.ign,
+                        finishes=pm.finishes,
+                        matched_player_id=pm.matched_player_id,
+                        matched_team_id=pm.matched_team_id,
+                        score=round(pm.score, 1),
+                    )
+                    for pm in sm.players
+                ],
+            )
+        )
+
+    conflicts_out = [
+        PlacementConflictOut(
+            placement=c.placement,
+            variants=[ConflictVariantOut(upload_id=v.upload_id, players=v.players) for v in c.variants],
+        )
+        for c in merged.conflicts
+    ]
+
+    return MatchPreviewOut(
+        match_id=match_id,
+        squads=sorted(squads_out, key=lambda s: s.placement),
+        conflicts=conflicts_out,
+        unmatched_count=unmatched,
+    )
