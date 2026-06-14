@@ -385,3 +385,128 @@ button:disabled {
   gap: 12px;
   font-size: 13px;
 }
+
+/* --- review grid --- */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0;
+}
+.chip {
+  font-size: 12px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+.chip.ok {
+  color: var(--ok);
+  border-color: var(--ok);
+}
+.chip.warn {
+  color: #e0b341;
+  border-color: #6b5a23;
+}
+.chip.bad {
+  color: var(--bad);
+  border-color: #6b2a2a;
+}
+
+.conflict-box {
+  border: 1px solid #6b2a2a;
+  background: rgba(255, 92, 92, 0.06);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 16px;
+}
+.conflict {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  margin-top: 8px;
+}
+
+.review-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.rsquad {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+  background: var(--panel-2);
+}
+.rsquad.flagged {
+  border-color: #6b5a23;
+  background: rgba(224, 179, 65, 0.05);
+}
+.rsquad-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.rsquad-head select {
+  width: auto;
+  min-width: 160px;
+  flex: 1;
+}
+.rsquad-head select.needs {
+  border-color: #6b5a23;
+}
+.conf {
+  font-size: 12px;
+  color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.rtotal {
+  font-size: 13px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.rtotal strong {
+  color: var(--text);
+}
+.flagrow {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.flag {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(224, 179, 65, 0.12);
+  color: #e0b341;
+}
+.rplayers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+.rplayer {
+  display: flex;
+  gap: 6px;
+}
+.ign-in {
+  flex: 1;
+  font-size: 13px;
+  padding: 6px 9px;
+}
+.ign-in.unmatched {
+  border-color: #6b5a23;
+}
+.fin-in {
+  width: 52px;
+  text-align: center;
+  font-size: 13px;
+  padding: 6px 4px;
+}
+.fin-in.missing {
+  border-color: var(--bad);
+}

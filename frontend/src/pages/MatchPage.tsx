@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '../lib/api'
+import ReviewGrid from '../components/ReviewGrid'
 
 interface UploadFeedback {
   name: string
@@ -28,6 +29,7 @@ export default function MatchPage() {
 
   const extract = useMutation({
     mutationFn: () => api.extractMatch(mid),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['review', mid] }),
   })
 
   async function handleFiles(files: FileList | null) {
@@ -164,43 +166,13 @@ export default function MatchPage() {
             {extract.isPending ? 'Extracting…' : 'Extract with AI'}
           </button>
           <span className="hint">
-            Reads each screenshot with Groq vision. Editable review grid comes in Phase 7.
+            Reads each screenshot with Groq vision, then builds a scored draft below.
           </span>
         </div>
         {extract.isError && <p className="error">{(extract.error as Error).message}</p>}
       </section>
 
-      {extract.data && (
-        <section className="card">
-          <h2>Extracted squads (raw)</h2>
-          <p className="hint" style={{ marginTop: 0 }}>
-            AI output before matching/scoring. Nothing is saved to standings yet.
-          </p>
-          {extract.data.results.map((res) => (
-            <div key={res.upload_id} className="extract-block">
-              <div className="muted" style={{ fontSize: 12, marginBottom: 8 }}>
-                upload #{res.upload_id} · {res.image_hash.slice(0, 10)}…
-              </div>
-              {res.error && <p className="error">{res.error}</p>}
-              {res.squads?.map((sq, i) => (
-                <div key={i} className="squad">
-                  <div className="squad-place">#{sq.placement}</div>
-                  <ul className="squad-players">
-                    {sq.players.map((p, j) => (
-                      <li key={j}>
-                        <span className="ign">{p.ign}</span>
-                        <span className="norm">
-                          {p.finishes === null ? '— finishes' : `${p.finishes} finishes`}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
-            </div>
-          ))}
-        </section>
-      )}
+      <ReviewGrid matchId={mid} tournamentId={tournamentId} />
     </div>
   )
 }

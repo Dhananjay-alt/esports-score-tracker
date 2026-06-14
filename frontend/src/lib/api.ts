@@ -4,6 +4,8 @@ import type {
   MatchCreate,
   MatchDetail,
   MatchUpload,
+  Review,
+  ResultsPatch,
   Roster,
   ScoringScheme,
   ScoringSchemeCreate,
@@ -77,6 +79,15 @@ export const api = {
   getMatch: (matchId: number) => request<MatchDetail>(`/matches/${matchId}`),
   extractMatch: (matchId: number) =>
     request<ExtractResponse>(`/matches/${matchId}/extract`, { method: 'POST' }),
+
+  getReview: (matchId: number) => request<Review>(`/matches/${matchId}/review`),
+  patchResults: (matchId: number, payload: ResultsPatch) =>
+    request<Review>(`/matches/${matchId}/results`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  confirmMatch: (matchId: number) =>
+    request<Review>(`/matches/${matchId}/confirm`, { method: 'POST' }),
 
   // Multipart upload — must NOT set Content-Type (browser sets the boundary).
   uploadScreenshot: async (matchId: number, file: File): Promise<MatchUpload> => {

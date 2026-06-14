@@ -107,3 +107,64 @@ export interface ExtractResponse {
   match_id: number
   results: UploadExtraction[]
 }
+
+export interface ReviewPlayer {
+  player_result_id: number
+  ign_raw: string
+  finishes: number | null
+  player_id: number | null
+  matched: boolean
+  match_confidence: number | null
+  finishes_missing: boolean
+}
+
+export interface ReviewSquad {
+  squad_result_id: number
+  placement: number
+  team_id: number | null
+  team_name: string | null
+  team_finishes: number
+  placement_points: number
+  finish_points: number
+  total_points: number
+  match_confidence: number | null
+  confirmed: boolean
+  needs_review: boolean
+  flags: string[]
+  players: ReviewPlayer[]
+}
+
+export interface PlacementConflict {
+  placement: number
+  variants: { upload_id: number; players: ExtractedPlayer[] }[]
+}
+
+export interface ReviewSummary {
+  squads: number
+  unmatched: number
+  low_confidence: number
+  missing_finishes: number
+  conflicts: number
+}
+
+export interface Review {
+  match_id: number
+  status: string
+  squads: ReviewSquad[]
+  conflicts: PlacementConflict[]
+  summary: ReviewSummary
+}
+
+export interface ResultsPatch {
+  squads: {
+    squad_result_id: number
+    team_id?: number | null
+    placement?: number
+    players?: {
+      player_result_id: number
+      ign_raw?: string
+      finishes?: number | null
+      player_id?: number | null
+    }[]
+  }[]
+}

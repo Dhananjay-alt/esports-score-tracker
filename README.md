@@ -47,8 +47,8 @@ score-tracker/
 │   └── .env.example
 ├── frontend/           Vite + React + TS + TanStack Query + Router
 │   └── src/
-│       ├── pages/      HomePage, TournamentPage
-│       ├── components/ RosterEditor, SchemeForm
+│       ├── pages/      HomePage, TournamentPage, MatchPage
+│       ├── components/ RosterEditor, SchemeForm, MatchesPanel, ReviewGrid
 │       └── lib/        api, types, recent
 ├── docker-compose.yml  api + db
 └── .env.example
@@ -147,6 +147,7 @@ docker compose up --build
 - [x] **Phase 4** — Groq vision extraction (prompt, parser, validation, retry)
 - [x] **Phase 5** — normalization + set-based squad→team matching + merge
 - [x] **Phase 6** — scoring + draft squad/player results + `/review`
+- [x] **Phase 7** — review grid UI (edit, reassign, highlights) + confirm
 - [ ] Phase 7 — review grid UI + confirm
 - [ ] Phase 8 — match table + cumulative standings + tiebreakers
 - [ ] Phase 9 — CSV + PNG export

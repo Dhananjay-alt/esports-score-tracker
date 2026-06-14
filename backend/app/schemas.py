@@ -233,3 +233,26 @@ class ReviewOut(BaseModel):
     squads: list[ReviewSquadOut]
     conflicts: list[PlacementConflictOut]
     summary: ReviewSummary
+
+
+# --- Review edits (PATCH /matches/{id}/results) ---
+# All fields optional; only keys explicitly present in the request are applied
+# (checked via model_fields_set), so finishes can be set to null deliberately.
+
+
+class PlayerResultEdit(BaseModel):
+    player_result_id: int
+    ign_raw: str | None = None
+    finishes: int | None = None
+    player_id: int | None = None
+
+
+class SquadResultEdit(BaseModel):
+    squad_result_id: int
+    team_id: int | None = None
+    placement: int | None = None
+    players: list[PlayerResultEdit] | None = None
+
+
+class ResultsPatch(BaseModel):
+    squads: list[SquadResultEdit]

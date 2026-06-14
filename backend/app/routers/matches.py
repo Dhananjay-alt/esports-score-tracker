@@ -13,7 +13,7 @@ from app.drafts import build_draft_results, load_roster
 from app.extraction import content_type_for_key, extract_squads
 from app.matching import match_squad
 from app.merge import merge_extractions
-from app.models import Match, MatchStatus, MatchUpload, SquadResult, Tournament
+from app.models import Match, MatchStatus, MatchUpload, SquadResult, Team, Tournament
 from app.schemas import (
     ConflictVariantOut,
     ExtractionResult,
@@ -25,6 +25,7 @@ from app.schemas import (
     MatchUploadOut,
     PlacementConflictOut,
     PlayerMatchOut,
+    ResultsPatch,
     ReviewOut,
     ReviewPlayerOut,
     ReviewSquadOut,
@@ -32,6 +33,7 @@ from app.schemas import (
     SquadMatchOut,
     UploadExtraction,
 )
+from app.scoring import score_squad, team_finishes_from
 from app.storage import get_storage
 
 LOW_CONFIDENCE = 0.75  # squads at/under this are flagged for review
@@ -264,13 +266,7 @@ def match_preview(match_id: int, db: Session = Depends(get_db)):
     )
 
 
-@router.get("/matches/{match_id}/review", response_model=ReviewOut)
-def review_match(match_id: int, db: Session = Depends(get_db)):
-    """Persisted draft results + confidence flags for the review grid.
-
-    Conflicting placements (uploads disagree) are recomputed from the stored
-    extractions and surfaced separately — they have no draft row to edit.
-    """
+def _load_match_for_review(db: Session, match_id: int) -> Match:
     match = db.scalar(
         select(Match)
         .where(Match.id == match_id)
@@ -281,7 +277,11 @@ def review_match(match_id: int, db: Session = Depends(get_db)):
     )
     if match is None:
         raise HTTPException(status_code=404, detail="Match not found")
+    return match
 
+
+def _build_review(db: Session, match: Match) -> ReviewOut:
+    """Assemble the review payload (drafts + flags + conflicts) for a match."""
     _, team_names = load_roster(db, match.tournament_id)
 
     extracted = [
@@ -304,7 +304,7 @@ def review_match(match_id: int, db: Session = Depends(get_db)):
     for sr in sorted(match.squad_results, key=lambda s: s.placement):
         players_out: list[ReviewPlayerOut] = []
         squad_missing = False
-        for pr in sr.player_results:
+        for pr in sorted(sr.player_results, key=lambda p: p.id):
             missing = pr.finishes is None
             squad_missing = squad_missing or missing
             players_out.append(
@@ -349,7 +349,7 @@ def review_match(match_id: int, db: Session = Depends(get_db)):
         )
 
     return ReviewOut(
-        match_id=match_id,
+        match_id=match.id,
         status=match.status.value,
         squads=squads_out,
         conflicts=conflicts_out,
@@ -361,3 +361,112 @@ def review_match(match_id: int, db: Session = Depends(get_db)):
             conflicts=len(conflicts_out),
         ),
     )
+
+
+@router.get("/matches/{match_id}/review", response_model=ReviewOut)
+def review_match(match_id: int, db: Session = Depends(get_db)):
+    """Persisted draft results + confidence flags for the review grid.
+
+    Conflicting placements (uploads disagree) are recomputed from the stored
+    extractions and surfaced separately — they have no draft row to edit.
+    """
+    return _build_review(db, _load_match_for_review(db, match_id))
+
+
+def _rescore_squad(squad: SquadResult, scheme) -> None:
+    finishes = team_finishes_from(p.finishes for p in squad.player_results)
+    sc = score_squad(squad.placement, finishes, scheme.placement_points, scheme.points_per_finish)
+    squad.team_finishes = sc.team_finishes
+    squad.placement_points = sc.placement_points
+    squad.finish_points = sc.finish_points
+    squad.total_points = sc.total_points
+
+
+@router.patch("/matches/{match_id}/results", response_model=ReviewOut)
+def patch_results(match_id: int, payload: ResultsPatch, db: Session = Depends(get_db)):
+    """Apply review-grid edits (fix IGNs, finishes, reassign team) and rescore.
+
+    Only fields explicitly present in the request are changed. Rescoring runs for
+    every touched squad. Manually setting a team marks it fully confident.
+    """
+    match = _load_match_for_review(db, match_id)
+    if match.status == MatchStatus.confirmed:
+        raise HTTPException(status_code=409, detail="Match is confirmed; unlock not supported")
+
+    tournament = db.get(Tournament, match.tournament_id)
+    scheme = tournament.scoring_scheme
+    squads_by_id = {sr.id: sr for sr in match.squad_results}
+    valid_team_ids = {
+        t for (t,) in db.execute(select(Team.id).where(Team.tournament_id == match.tournament_id))
+    }
+
+    for edit in payload.squads:
+        squad = squads_by_id.get(edit.squad_result_id)
+        if squad is None:
+            raise HTTPException(
+                status_code=404,
+                detail=f"squad_result {edit.squad_result_id} not in match {match_id}",
+            )
+
+        fields = edit.model_fields_set
+        if "team_id" in fields:
+            if edit.team_id is not None and edit.team_id not in valid_team_ids:
+                raise HTTPException(
+                    status_code=400, detail=f"team {edit.team_id} not in this tournament"
+                )
+            squad.team_id = edit.team_id
+            # A human decision is authoritative.
+            squad.match_confidence = 1.0 if edit.team_id is not None else 0.0
+        if "placement" in fields:
+            squad.placement = edit.placement
+
+        if edit.players is not None:
+            pr_by_id = {pr.id: pr for pr in squad.player_results}
+            for pe in edit.players:
+                pr = pr_by_id.get(pe.player_result_id)
+                if pr is None:
+                    raise HTTPException(
+                        status_code=404,
+                        detail=f"player_result {pe.player_result_id} not in squad {squad.id}",
+                    )
+                pe_fields = pe.model_fields_set
+                if "ign_raw" in pe_fields and pe.ign_raw is not None:
+                    pr.ign_raw = pe.ign_raw
+                if "finishes" in pe_fields:
+                    pr.finishes = pe.finishes
+                if "player_id" in pe_fields:
+                    pr.player_id = pe.player_id
+
+        _rescore_squad(squad, scheme)
+
+    db.commit()
+    return _build_review(db, _load_match_for_review(db, match_id))
+
+
+@router.post("/matches/{match_id}/confirm", response_model=ReviewOut)
+def confirm_match(match_id: int, db: Session = Depends(get_db)):
+    """Lock a match: status -> confirmed, all draft rows marked confirmed.
+
+    Confirmed matches are what cumulative standings aggregate (Phase 8). Blocks
+    if two squads are assigned to the same team (a team appears once per match).
+    """
+    match = _load_match_for_review(db, match_id)
+    if match.status == MatchStatus.confirmed:
+        return _build_review(db, match)  # idempotent no-op
+
+    assigned: dict[int, int] = {}
+    for sr in match.squad_results:
+        if sr.team_id is not None:
+            assigned[sr.team_id] = assigned.get(sr.team_id, 0) + 1
+    dupes = [tid for tid, n in assigned.items() if n > 1]
+    if dupes:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Team(s) {dupes} assigned to more than one squad in this match",
+        )
+
+    match.status = MatchStatus.confirmed
+    for sr in match.squad_results:
+        sr.confirmed = True
+    db.commit()
+    return _build_review(db, _load_match_for_review(db, match_id))
