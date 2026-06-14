@@ -25,7 +25,10 @@ DEFAULT_BGMI_SCHEME = {
         "8": 1,
     },
     "points_per_finish": 1,
-    "tiebreakers": ["wins", "total_finishes", "best_placement"],
+    # Tiebreakers (applied in order after total_points). placement_points first:
+    # a team that reached its total via better placements ranks above one that
+    # got there via finishes.
+    "tiebreakers": ["placement_points", "wins", "total_finishes", "best_placement"],
 }
 
 

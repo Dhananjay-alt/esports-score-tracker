@@ -155,6 +155,45 @@ export interface Review {
   summary: ReviewSummary
 }
 
+export interface MatchTableRow {
+  placement: number
+  team_id: number | null
+  team_name: string | null
+  team_finishes: number
+  placement_points: number
+  finish_points: number
+  total_points: number
+}
+
+export interface MatchTable {
+  match_id: number
+  match_number: number
+  map: string | null
+  status: string
+  rows: MatchTableRow[]
+}
+
+export interface StandingRow {
+  rank: number
+  team_id: number
+  team_name: string
+  matches_played: number
+  total_points: number
+  placement_points: number
+  finish_points: number
+  total_finishes: number
+  wins: number
+  best_placement: number
+}
+
+export interface Standings {
+  tournament_id: number
+  scoring_scheme: string
+  tiebreakers: string[]
+  matches_counted: number
+  rows: StandingRow[]
+}
+
 export interface ResultsPatch {
   squads: {
     squad_result_id: number

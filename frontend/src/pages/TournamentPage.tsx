@@ -43,11 +43,18 @@ export default function TournamentPage() {
   return (
     <div className="stack">
       <section className="card">
-        <h2 style={{ marginBottom: 4 }}>{tournament.name}</h2>
-        <p className="muted" style={{ margin: 0 }}>
-          {tournament.game} · scoring: <strong>{tournament.scoring_scheme.name}</strong> ·{' '}
-          {tournament.scoring_scheme.points_per_finish} pt / finish
-        </p>
+        <div className="row" style={{ justifyContent: 'space-between' }}>
+          <div>
+            <h2 style={{ marginBottom: 4 }}>{tournament.name}</h2>
+            <p className="muted" style={{ margin: 0 }}>
+              {tournament.game} · scoring: <strong>{tournament.scoring_scheme.name}</strong> ·{' '}
+              {tournament.scoring_scheme.points_per_finish} pt / finish
+            </p>
+          </div>
+          <Link to={`/tournaments/${tournament.id}/standings`} className="ghost" style={{ textDecoration: 'none' }}>
+            🏆 Standings
+          </Link>
+        </div>
       </section>
 
       <MatchesPanel tournamentId={tournament.id} />

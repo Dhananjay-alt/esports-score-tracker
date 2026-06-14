@@ -35,11 +35,12 @@ score-tracker/
 │   │   ├── matching.py     set-based squad→team matching (RapidFuzz)
 │   │   ├── merge.py        multi-screenshot merge/dedupe by placement
 │   │   ├── scoring.py      placement + finish points (scheme-driven)
+│   │   ├── standings.py    aggregate confirmed matches + tiebreakers
 │   │   ├── drafts.py       merge→match→score→persist draft results
 │   │   ├── seed.py         default BGMI scoring scheme
 │   │   ├── storage/        pluggable backends: local, supabase
 │   │   └── routers/        scoring_schemes, tournaments, matches
-│   ├── tests/              normalization, extraction, matching, merge, scoring
+│   ├── tests/              normalization, extraction, matching, merge, scoring, standings
 │   ├── alembic/            migrations (env + versions/)
 │   ├── alembic.ini, pytest.ini
 │   ├── requirements.txt, requirements-dev.txt
@@ -47,7 +48,7 @@ score-tracker/
 │   └── .env.example
 ├── frontend/           Vite + React + TS + TanStack Query + Router
 │   └── src/
-│       ├── pages/      HomePage, TournamentPage, MatchPage
+│       ├── pages/      HomePage, TournamentPage, MatchPage, StandingsPage
 │       ├── components/ RosterEditor, SchemeForm, MatchesPanel, ReviewGrid
 │       └── lib/        api, types, recent
 ├── docker-compose.yml  api + db
@@ -148,6 +149,7 @@ docker compose up --build
 - [x] **Phase 5** — normalization + set-based squad→team matching + merge
 - [x] **Phase 6** — scoring + draft squad/player results + `/review`
 - [x] **Phase 7** — review grid UI (edit, reassign, highlights) + confirm
+- [x] **Phase 8** — match table + cumulative standings + tiebreakers
 - [ ] Phase 7 — review grid UI + confirm
 - [ ] Phase 8 — match table + cumulative standings + tiebreakers
 - [ ] Phase 9 — CSV + PNG export

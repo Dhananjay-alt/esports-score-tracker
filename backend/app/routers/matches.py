@@ -22,6 +22,8 @@ from app.schemas import (
     MatchDetailOut,
     MatchOut,
     MatchPreviewOut,
+    MatchTableOut,
+    MatchTableRow,
     MatchUploadOut,
     PlacementConflictOut,
     PlayerMatchOut,
@@ -360,6 +362,39 @@ def _build_review(db: Session, match: Match) -> ReviewOut:
             missing_finishes=n_missing,
             conflicts=len(conflicts_out),
         ),
+    )
+
+
+@router.get("/matches/{match_id}/table", response_model=MatchTableOut)
+def match_table(match_id: int, db: Session = Depends(get_db)):
+    """Single-match points table: this match's squads ranked by placement."""
+    match = db.scalar(
+        select(Match)
+        .where(Match.id == match_id)
+        .options(selectinload(Match.squad_results))
+    )
+    if match is None:
+        raise HTTPException(status_code=404, detail="Match not found")
+
+    _, team_names = load_roster(db, match.tournament_id)
+    rows = [
+        MatchTableRow(
+            placement=sr.placement,
+            team_id=sr.team_id,
+            team_name=team_names.get(sr.team_id) if sr.team_id else None,
+            team_finishes=sr.team_finishes,
+            placement_points=sr.placement_points,
+            finish_points=sr.finish_points,
+            total_points=sr.total_points,
+        )
+        for sr in sorted(match.squad_results, key=lambda s: s.placement)
+    ]
+    return MatchTableOut(
+        match_id=match.id,
+        match_number=match.match_number,
+        map=match.map,
+        status=match.status.value,
+        rows=rows,
     )
 
 

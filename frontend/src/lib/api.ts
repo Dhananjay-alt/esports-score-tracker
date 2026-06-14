@@ -4,8 +4,10 @@ import type {
   MatchCreate,
   MatchDetail,
   MatchUpload,
+  MatchTable,
   Review,
   ResultsPatch,
+  Standings,
   Roster,
   ScoringScheme,
   ScoringSchemeCreate,
@@ -88,6 +90,10 @@ export const api = {
     }),
   confirmMatch: (matchId: number) =>
     request<Review>(`/matches/${matchId}/confirm`, { method: 'POST' }),
+
+  getMatchTable: (matchId: number) => request<MatchTable>(`/matches/${matchId}/table`),
+  getStandings: (tournamentId: number) =>
+    request<Standings>(`/tournaments/${tournamentId}/standings`),
 
   // Multipart upload — must NOT set Content-Type (browser sets the boundary).
   uploadScreenshot: async (matchId: number, file: File): Promise<MatchUpload> => {

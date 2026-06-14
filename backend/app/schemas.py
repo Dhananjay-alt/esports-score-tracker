@@ -256,3 +256,48 @@ class SquadResultEdit(BaseModel):
 
 class ResultsPatch(BaseModel):
     squads: list[SquadResultEdit]
+
+
+# --- Match table (single match points table) ---
+
+
+class MatchTableRow(BaseModel):
+    placement: int
+    team_id: int | None
+    team_name: str | None
+    team_finishes: int
+    placement_points: int
+    finish_points: int
+    total_points: int
+
+
+class MatchTableOut(BaseModel):
+    match_id: int
+    match_number: int
+    map: str | None
+    status: str
+    rows: list[MatchTableRow]
+
+
+# --- Cumulative standings ---
+
+
+class StandingRow(BaseModel):
+    rank: int
+    team_id: int
+    team_name: str
+    matches_played: int
+    total_points: int
+    placement_points: int
+    finish_points: int
+    total_finishes: int
+    wins: int
+    best_placement: int
+
+
+class StandingsOut(BaseModel):
+    tournament_id: int
+    scoring_scheme: str
+    tiebreakers: list[str]
+    matches_counted: int
+    rows: list[StandingRow]

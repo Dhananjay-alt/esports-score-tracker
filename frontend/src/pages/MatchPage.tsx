@@ -32,6 +32,13 @@ export default function MatchPage() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['review', mid] }),
   })
 
+  const confirmed = matchQuery.data?.status === 'confirmed'
+  const tableQuery = useQuery({
+    queryKey: ['match-table', mid],
+    queryFn: () => api.getMatchTable(mid),
+    enabled: Number.isFinite(mid) && confirmed,
+  })
+
   async function handleFiles(files: FileList | null) {
     if (!files || files.length === 0) return
     setBusy(true)
@@ -173,6 +180,38 @@ export default function MatchPage() {
       </section>
 
       <ReviewGrid matchId={mid} tournamentId={tournamentId} />
+
+      {confirmed && tableQuery.data && (
+        <section className="card">
+          <h2>Final match table</h2>
+          <div className="table-wrap">
+            <table className="standings">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th className="left">Team</th>
+                  <th>Finishes</th>
+                  <th title="placement points">Place pts</th>
+                  <th title="finish points">Fin pts</th>
+                  <th>Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                {tableQuery.data.rows.map((r, i) => (
+                  <tr key={i} className={r.placement === 1 ? 'leader' : ''}>
+                    <td className="rank">{r.placement}</td>
+                    <td className="left team">{r.team_name ?? <span className="muted">Unknown squad</span>}</td>
+                    <td>{r.team_finishes}</td>
+                    <td>{r.placement_points}</td>
+                    <td>{r.finish_points}</td>
+                    <td className="total">{r.total_points}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
     </div>
   )
 }

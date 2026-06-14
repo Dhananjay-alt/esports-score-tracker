@@ -510,3 +510,47 @@ button:disabled {
 .fin-in.missing {
   border-color: var(--bad);
 }
+
+/* --- tables (standings + match table) --- */
+.table-wrap {
+  overflow-x: auto;
+}
+table.standings {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+table.standings th,
+table.standings td {
+  padding: 9px 10px;
+  text-align: center;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+table.standings th {
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 12px;
+}
+table.standings th.left,
+table.standings td.left {
+  text-align: left;
+}
+table.standings td.rank {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+table.standings td.team {
+  font-weight: 600;
+}
+table.standings td.total {
+  font-weight: 700;
+  color: var(--accent);
+}
+table.standings tr.leader td.rank {
+  color: #e0b341;
+  font-weight: 700;
+}
+table.standings tbody tr:hover {
+  background: var(--panel-2);
+}
