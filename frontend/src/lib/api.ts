@@ -100,6 +100,8 @@ export const api = {
     }),
   confirmMatch: (matchId: number) =>
     request<Review>(`/matches/${matchId}/confirm`, { method: 'POST' }),
+  reopenMatch: (matchId: number) =>
+    request<Review>(`/matches/${matchId}/reopen`, { method: 'POST' }),
 
   getMatchTable: (matchId: number) => request<MatchTable>(`/matches/${matchId}/table`),
   getStandings: (tournamentId: number) =>

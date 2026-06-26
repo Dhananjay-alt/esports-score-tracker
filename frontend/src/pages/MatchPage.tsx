@@ -39,6 +39,14 @@ export default function MatchPage() {
     enabled: Number.isFinite(mid) && confirmed,
   })
 
+  const reopen = useMutation({
+    mutationFn: () => api.reopenMatch(mid),
+    onSuccess: (review) => {
+      queryClient.setQueryData(['review', mid], review)
+      queryClient.invalidateQueries({ queryKey: ['match', mid] })
+    },
+  })
+
   async function handleFiles(files: FileList | null) {
     if (!files || files.length === 0) return
     setBusy(true)
@@ -183,7 +191,15 @@ export default function MatchPage() {
 
       {confirmed && tableQuery.data && (
         <section className="card">
-          <h2>Final match table</h2>
+          <div className="row" style={{ justifyContent: 'space-between' }}>
+            <h2 style={{ margin: 0 }}>Final match table</h2>
+            <button className="ghost" disabled={reopen.isPending} onClick={() => reopen.mutate()}>
+              {reopen.isPending ? 'Re-opening…' : '✎ Edit match'}
+            </button>
+          </div>
+          <p className="hint" style={{ marginTop: 4 }}>
+            Re-open to fix a wrong team, placement, or finishes — standings recompute on save.
+          </p>
           <div className="table-wrap">
             <table className="standings">
               <thead>

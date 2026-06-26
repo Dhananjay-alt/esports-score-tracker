@@ -536,31 +536,75 @@ def patch_results(
     return _build_review(db, _load_match_for_review(db, match_id))
 
 
+def find_duplicate_placements(placements: list[int]) -> list[int]:
+    """Return placements that appear more than once (sorted)."""
+    seen: dict[int, int] = {}
+    for p in placements:
+        seen[p] = seen.get(p, 0) + 1
+    return sorted(p for p, n in seen.items() if n > 1)
+
+
+def find_duplicate_team_assignments(team_ids: list[int | None]) -> list[int]:
+    """Return team ids assigned to more than one squad (ignoring None)."""
+    seen: dict[int, int] = {}
+    for tid in team_ids:
+        if tid is not None:
+            seen[tid] = seen.get(tid, 0) + 1
+    return sorted(t for t, n in seen.items() if n > 1)
+
+
+@router.post("/matches/{match_id}/reopen", response_model=ReviewOut)
+def reopen_match(
+    match_id: int,
+    db: Session = Depends(get_db),
+    user: AuthUser = Depends(current_user),
+):
+    """Re-open a confirmed match for editing (confirmed -> reopened).
+
+    Lets the source data (team, placement, finishes) be corrected; standings
+    recompute when it is re-confirmed. Edits go through PATCH /results as usual.
+    """
+    match = _load_match_for_review(db, match_id)
+    _assert_owns_match(db, match, user)
+    if match.status != MatchStatus.confirmed:
+        raise HTTPException(
+            status_code=409, detail="Only a confirmed match can be re-opened"
+        )
+    match.status = MatchStatus.reopened
+    for sr in match.squad_results:
+        sr.confirmed = False
+    db.commit()
+    return _build_review(db, _load_match_for_review(db, match_id))
+
+
 @router.post("/matches/{match_id}/confirm", response_model=ReviewOut)
 def confirm_match(
     match_id: int,
     db: Session = Depends(get_db),
     user: AuthUser = Depends(current_user),
 ):
-    """Lock a match: status -> confirmed, all draft rows marked confirmed.
+    """(Re-)validate and lock a match: status -> confirmed, rows confirmed.
 
-    Confirmed matches are what cumulative standings aggregate (Phase 8). Blocks
-    if two squads are assigned to the same team (a team appears once per match).
+    Confirmed matches are what cumulative standings aggregate, so they are
+    re-validated on every confirm: no two squads may share a team, and no two
+    squads may share a placement.
     """
     match = _load_match_for_review(db, match_id)
     _assert_owns_match(db, match, user)
     if match.status == MatchStatus.confirmed:
         return _build_review(db, match)  # idempotent no-op
 
-    assigned: dict[int, int] = {}
-    for sr in match.squad_results:
-        if sr.team_id is not None:
-            assigned[sr.team_id] = assigned.get(sr.team_id, 0) + 1
-    dupes = [tid for tid, n in assigned.items() if n > 1]
-    if dupes:
+    dup_teams = find_duplicate_team_assignments([sr.team_id for sr in match.squad_results])
+    if dup_teams:
         raise HTTPException(
             status_code=409,
-            detail=f"Team(s) {dupes} assigned to more than one squad in this match",
+            detail=f"Team(s) {dup_teams} assigned to more than one squad in this match",
+        )
+    dup_places = find_duplicate_placements([sr.placement for sr in match.squad_results])
+    if dup_places:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Placement(s) {dup_places} used by more than one squad in this match",
         )
 
     match.status = MatchStatus.confirmed

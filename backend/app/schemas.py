@@ -301,3 +301,56 @@ class StandingsOut(BaseModel):
     tiebreakers: list[str]
     matches_counted: int
     rows: list[StandingRow]
+
+
+# --- Live broadcast (Phase 12) ---
+
+
+class LiveSessionCreate(BaseModel):
+    name: str | None = Field(default=None, max_length=160)
+    match_id: int | None = None
+
+
+class LiveSessionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    tournament_id: int
+    match_id: int | None
+    name: str
+    status: str
+    kill_points: int
+    overlay_token: str
+    created_at: datetime
+    ended_at: datetime | None
+
+
+class LivePlayerSnapshot(BaseModel):
+    player_id: int
+    ign: str
+    status: str
+    health: int
+    kills: int
+
+
+class LiveTeamSnapshot(BaseModel):
+    rank: int
+    team_id: int
+    name: str
+    tag: str | None
+    base_points: int
+    placement_points: int
+    kills: int
+    total_points: int
+    in_blue_zone: bool
+    eliminated: bool
+    locked_placement: int | None
+    players: list[LivePlayerSnapshot]
+
+
+class LiveSnapshot(BaseModel):
+    session_id: int
+    name: str
+    status: str
+    kill_points: int
+    teams: list[LiveTeamSnapshot]

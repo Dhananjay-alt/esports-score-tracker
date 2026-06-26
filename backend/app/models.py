@@ -11,6 +11,7 @@ Schema mirrors the project brief. Notes on a couple of choices:
 """
 
 import enum
+from datetime import datetime
 
 from sqlalchemy import (
     Boolean,
@@ -30,6 +31,18 @@ from app.database import Base, TimestampMixin
 class MatchStatus(str, enum.Enum):
     draft = "draft"
     confirmed = "confirmed"
+    reopened = "reopened"  # was confirmed, now being edited; re-confirm to lock again
+
+
+class LiveSessionStatus(str, enum.Enum):
+    active = "active"
+    ended = "ended"
+
+
+class LivePlayerStatus(str, enum.Enum):
+    alive = "alive"
+    knocked = "knocked"
+    killed = "killed"
 
 
 class ScoringScheme(TimestampMixin, Base):
@@ -186,3 +199,77 @@ class PlayerResult(TimestampMixin, Base):
 
     squad_result: Mapped["SquadResult"] = relationship(back_populates="player_results")
     player: Mapped["Player | None"] = relationship(back_populates="player_results")
+
+
+# --- Live broadcast (Phase 12) ---
+
+
+class LiveSession(TimestampMixin, Base):
+    __tablename__ = "live_sessions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tournament_id: Mapped[int] = mapped_column(
+        ForeignKey("tournaments.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    match_id: Mapped[int | None] = mapped_column(
+        ForeignKey("matches.id", ondelete="SET NULL"), nullable=True
+    )
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    status: Mapped[LiveSessionStatus] = mapped_column(
+        Enum(LiveSessionStatus, name="live_session_status"),
+        nullable=False,
+        default=LiveSessionStatus.active,
+        server_default=LiveSessionStatus.active.value,
+    )
+    kill_points: Mapped[int] = mapped_column(Integer, nullable=False)  # copied from scheme
+    overlay_token: Mapped[str] = mapped_column(String(36), nullable=False, unique=True)
+    ended_at: Mapped[datetime | None] = mapped_column(nullable=True)
+
+    team_states: Mapped[list["LiveTeamState"]] = relationship(
+        back_populates="session", cascade="all, delete-orphan"
+    )
+
+
+class LiveTeamState(Base):
+    __tablename__ = "live_team_state"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    session_id: Mapped[int] = mapped_column(
+        ForeignKey("live_sessions.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    team_id: Mapped[int] = mapped_column(
+        ForeignKey("teams.id", ondelete="CASCADE"), nullable=False
+    )
+    base_points: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    in_blue_zone: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    eliminated: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    locked_placement: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+    session: Mapped["LiveSession"] = relationship(back_populates="team_states")
+    team: Mapped["Team"] = relationship()
+    player_states: Mapped[list["LivePlayerState"]] = relationship(
+        back_populates="team_state", cascade="all, delete-orphan"
+    )
+
+
+class LivePlayerState(Base):
+    __tablename__ = "live_player_state"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    live_team_state_id: Mapped[int] = mapped_column(
+        ForeignKey("live_team_state.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    player_id: Mapped[int] = mapped_column(
+        ForeignKey("players.id", ondelete="CASCADE"), nullable=False
+    )
+    status: Mapped[LivePlayerStatus] = mapped_column(
+        Enum(LivePlayerStatus, name="live_player_status"),
+        nullable=False,
+        default=LivePlayerStatus.alive,
+        server_default=LivePlayerStatus.alive.value,
+    )
+    health: Mapped[int] = mapped_column(Integer, nullable=False, default=100)
+    kills: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+    team_state: Mapped["LiveTeamState"] = relationship(back_populates="player_states")
+    player: Mapped["Player"] = relationship()
