@@ -281,6 +281,10 @@ button:disabled {
   background: #1f3a2a;
   color: var(--ok);
 }
+.pill.reopened {
+  background: #3a2a1f;
+  color: #e0a341;
+}
 
 /* --- dropzone --- */
 .dropzone {

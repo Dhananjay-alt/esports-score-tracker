@@ -54,6 +54,9 @@ export default function ReviewGrid({
     onSuccess: (data) => {
       queryClient.setQueryData(['review', matchId], data)
       queryClient.invalidateQueries({ queryKey: ['match', matchId] })
+      queryClient.invalidateQueries({ queryKey: ['match-table', matchId] })
+      // Standings are recomputed from confirmed matches on read.
+      queryClient.invalidateQueries({ queryKey: ['standings'] })
     },
   })
 
@@ -68,6 +71,7 @@ export default function ReviewGrid({
   const review = reviewQuery.data!
   const teams = rosterQuery.data?.teams ?? []
   const locked = review.status === 'confirmed'
+  const reopened = review.status === 'reopened'
 
   if (review.squads.length === 0 && review.conflicts.length === 0) {
     return (
@@ -118,6 +122,15 @@ export default function ReviewGrid({
           }),
         }
       }),
+    }
+  }
+
+  async function saveAndConfirm() {
+    try {
+      if (dirty) await save.mutateAsync(buildPatch())
+      await confirm.mutateAsync()
+    } catch {
+      /* errors surfaced via save.isError / confirm.isError */
     }
   }
 
@@ -237,18 +250,25 @@ export default function ReviewGrid({
           </button>
           <button
             className="primary"
-            disabled={dirty || confirm.isPending}
-            onClick={() => confirm.mutate()}
-            title={dirty ? 'Save your edits first' : 'Lock this match'}
+            disabled={save.isPending || confirm.isPending}
+            onClick={saveAndConfirm}
+            title="Save any edits, re-validate, and lock"
           >
-            {confirm.isPending ? 'Confirming…' : 'Confirm match'}
+            {confirm.isPending || save.isPending
+              ? 'Saving…'
+              : reopened
+                ? 'Save & re-confirm'
+                : 'Confirm match'}
           </button>
-          {dirty && <span className="hint">Unsaved edits — save before confirming.</span>}
           {save.isError && <span className="error">{(save.error as Error).message}</span>}
           {confirm.isError && <span className="error">{(confirm.error as Error).message}</span>}
         </div>
       )}
-      {locked && <p className="hint" style={{ marginTop: 12 }}>✓ Confirmed — this match now counts toward standings.</p>}
+      {locked && (
+        <p className="hint" style={{ marginTop: 12 }}>
+          ✓ Confirmed — standings recomputed. This match counts toward standings.
+        </p>
+      )}
     </section>
   )
 }

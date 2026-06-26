@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app.config import settings
-from app.routers import matches, scoring_schemes, tournaments
+from app.routers import live, matches, scoring_schemes, tournaments
 
 app = FastAPI(title=settings.app_name, version="0.1.0")
 
@@ -26,6 +26,7 @@ app.add_middleware(
 app.include_router(scoring_schemes.router)
 app.include_router(tournaments.router)
 app.include_router(matches.router)
+app.include_router(live.router)
 
 # Serve locally-stored screenshots (no-op when using the Supabase backend).
 if settings.storage_backend == "local":
